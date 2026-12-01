@@ -1,4 +1,4 @@
-"""Plan comments without posting them. Jira comments, not dry runs, are history."""
+"""Plan the Jira comment, then deliver it through :mod:`bugtriage.deliver`."""
 
 from __future__ import annotations
 
@@ -23,6 +23,7 @@ from .policy import (
     valid_ref,
     verify_packet,
 )
+from .site import jira_site
 
 DEFAULT_COOLDOWN_DAYS = 14
 MARKER_PREFIX = "rhdh-bug-triage:v1:"
@@ -163,7 +164,7 @@ def _history_review(ticket: Ticket, assessment: Assessment | None) -> dict | Non
         if not isinstance(ref, str) or not valid_ref(ref) or not ref.startswith("https://"):
             return None
         url = urlsplit(ref)
-        if url.netloc != "redhat.atlassian.net":
+        if url.netloc != jira_site():
             return None
         if url.path == "/browse/" + ticket.key:
             focused = parse_qs(url.query).get("focusedCommentId", [])
@@ -196,7 +197,7 @@ def plan_comment(
 
     The fingerprint ignores prose/ordering changes. Different evidence is not
     permission to repeat a pending request: a cited follow-up is also required.
-    This is a dry-run plan, never authorization or an atomic posting lock.
+    This is a delivery plan; ``apply`` posts it and records the comment ID.
     """
     if cooldown_days < 0:
         raise ValueError("comment cooldown must be nonnegative")
@@ -275,7 +276,7 @@ def plan_comment(
     citations = re.findall(r"\[[^\]]+\]\((https?://[^\s)]+)\)", body)
     allowed = {item.ref for item in packet.evidence if item.ref.startswith(("http://", "https://"))}
     allowed.update(
-        f"https://redhat.atlassian.net/browse/{ref}"
+        f"https://{jira_site()}/browse/{ref}"
         for ref in [ticket.key, packet.target, *[item.ref for item in packet.evidence]]
         if re.fullmatch(r"[A-Z][A-Z0-9_]+-\d+", ref)
     )

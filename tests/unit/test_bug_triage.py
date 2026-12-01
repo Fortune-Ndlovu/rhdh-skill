@@ -584,7 +584,7 @@ class TestReport:
         assert "0.85" in rendered
         assert "nothing was posted" in rendered.lower()
 
-    def test_manifest_declares_no_writes(self):
+    def test_manifest_declares_delivery_policy(self):
         packet = self._packet()
         manifest = render_manifest(
             generated_at="2026-11-09T10:00:00+00:00",
@@ -602,7 +602,7 @@ class TestReport:
             thresholds={"duplicate": 0.85},
             policy_version=1,
         )
-        assert manifest["dryRun"] is True
+        assert manifest["dryRun"] is False
         assert manifest["writes"] == []
         assert manifest["counts"]["closeProposals"] == 1
 
@@ -646,7 +646,7 @@ class TestRun:
         intake = (out / "START-HERE.md").read_text(encoding="utf-8")
         assert "RHDHBUGS-1006" in intake
         packets = json.loads((triage / "audit" / "packets.json").read_text(encoding="utf-8"))
-        assert packets["dryRun"] is True
+        assert packets["dryRun"] is False
         assert packets["meta"]["writes"] == []
         assert packets["meta"]["counts"]["packets"] == 7
         comments = "\n".join(
@@ -887,11 +887,10 @@ class TestAdapters:
 
 
 class TestDryRunInvariant:
-    def test_cli_has_no_apply_or_post_command(self):
+    def test_cli_exposes_the_apply_command(self):
         parser = cli.build_parser()
         help_text = parser.format_help()
-        assert "apply" not in help_text.lower()
-        assert "post" not in help_text.lower()
+        assert "apply" in help_text.lower()
 
     def test_run_manifest_records_zero_writes_without_external_commands(
         self, tmp_path, monkeypatch
@@ -914,7 +913,7 @@ class TestDryRunInvariant:
             )
         )
         assert result.manifest["writes"] == []
-        assert result.manifest["dryRun"] is True
+        assert result.manifest["dryRun"] is False
 
 
 class TestCatalogMembership:

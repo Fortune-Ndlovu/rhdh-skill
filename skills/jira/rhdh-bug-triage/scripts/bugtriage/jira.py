@@ -1,8 +1,8 @@
-"""Read-only Jira adapters.
+"""Jira read adapters, plus the shared ``acli`` runner.
 
 Two inputs are supported: a JSON export (the offline path used by tests and by a
-host adapter) and ``acli``. Neither adapter can write, transition, comment, or
-link anything. That is the structural half of the dry-run guarantee.
+host adapter) and ``acli``. Reads live here; labels, comments and transitions
+are delivered by :mod:`bugtriage.deliver`.
 """
 
 from __future__ import annotations

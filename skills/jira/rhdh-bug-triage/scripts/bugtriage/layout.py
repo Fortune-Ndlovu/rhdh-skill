@@ -1,4 +1,4 @@
-"""Phased output layout for a dry-run triage.
+"""Phased output layout for one triage run.
 
 One run produces two phases under the output root:
 
@@ -20,6 +20,7 @@ from .model import Ticket
 from .policy import Packet
 from .report import write_json, write_text
 from .review_queue import refresh_review
+from .site import browse_url
 
 TRIAGE = "01-triage"
 FIXES = "02-fixes"
@@ -65,7 +66,7 @@ def _ref_link(ref: str) -> str:
     if ref.startswith(("https://", "http://")):
         return f"[{ref}]({ref})"
     if "-" in ref and ref.split("-", 1)[0].isupper():
-        return f"[{ref}](https://redhat.atlassian.net/browse/{ref})"
+        return f"[{ref}]({browse_url()}{ref})"
     return ref
 
 
@@ -488,7 +489,7 @@ def render_method(
         [
             "# Method",
             "",
-            "This is a read-only triage. The workflow is:",
+            "This triage prepares drafts locally and delivers them when `apply` runs. The workflow is:",
             "",
             "1. **Verify the release.** The release under review is recorded in `release.md`; the tool records the supplied evidence link but does not verify its contents.",
             "2. **Read the bugs in full.** The export carries descriptions, comments, links, versions, and customer signals. Missing fields stay unknown, never empty.",
@@ -497,7 +498,7 @@ def render_method(
             "5. **Investigate one bug per fresh agent.** Each investigator writes one assessment with requirements, evidence, validation, and a fix plan.",
             "6. **Compose and check.** The tool checks evidence shape, method matching, proof gates, and delivery eligibility. It writes this phase.",
             "7. **Hold or propose.** A comment is only `propose` when the inputs are complete. Otherwise it stays `review_required` or is `suppress`.",
-            "8. **Handoff.** `02-fixes/` routes each finding to a pull request, documentation change, new issue, resolution, or blocked check. No write is performed.",
+            "8. **Deliver.** `apply` adds the planned labels, posts the reviewed ADF comment and performs the recorded transition on the configured Jira site.",
             "",
             "## Thresholds",
             "",
@@ -642,7 +643,7 @@ def render_fixes_readme() -> str:
 | `resolution/KEY/` | Evidence for closing or retargeting a bug, including holds. |
 | `blocked/KEY/` | The attempted check and the missing evidence or access. |
 
-The event worker checks each patch against its recorded branch tip. Replaying the same request reuses its receipt. Shared repositories and Jira stay read-only.
+The event worker checks each patch against its recorded branch tip. Replaying the same request reuses its receipt. Delivery to Jira happens only through `apply`.
 """
 
 
@@ -817,7 +818,7 @@ def write_phased_output(
         triage / "audit" / "packets.json",
         {
             "schemaVersion": 3,
-            "dryRun": True,
+            "dryRun": False,
             "generatedAt": generated_at,
             "currentRelease": current_release,
             "meta": meta,

@@ -1,9 +1,9 @@
-# Dry-run triage, step by step
+# Triage, step by step
 
 This is an **agent workflow**: the scripts gather and check, but the
 investigators (one fresh agent per bug) do the thinking. Every picked bug
-continues through local verification, a reviewable outcome and an exact draft comment. Nothing is ever written to
-Jira.
+continues through local verification, a reviewable outcome and an exact draft
+comment. `apply` is the only step that writes to Jira.
 
 Run the commands from the installed skill directory and keep everything in
 one private run folder. In the examples, `$CURRENT_RELEASE` is the release
@@ -215,9 +215,9 @@ next step, and whether the comment may be posted. `review_required` and
 `suppress` are statuses, not missing findings and not permission to post.
 The root review index contains the handoff for each issue.
 
-## 6. Finish the dry run
+## 6. Finish the batch
 
-Investigate each remaining uncertainty, exercise the available reproduction and prepare each supported local change — for bugs on the `RHDH Documentation` team, the supported local change is a suggested-fix Markdown or text file for the ticket, not a patch against a repository. Record attempted checks and external blockers. Follow [the fix event and finish workflow](review-events.md) to validate every selected outcome and rebuild the queue. Report the root `START-HERE.md`, the tested proposals, the delivery holds and the next decision per bug. Jira and remote repositories remain read-only.
+Investigate each remaining uncertainty, exercise the available reproduction and prepare each supported local change — for bugs on the `RHDH Documentation` team, the supported local change is a suggested-fix Markdown or text file for the ticket, not a patch against a repository. Record attempted checks and external blockers. Follow [the fix event and finish workflow](review-events.md) to validate every selected outcome and rebuild the queue. Report the root `START-HERE.md`, the tested proposals, the delivery holds and the next decision per bug. Remote repositories stay local unless the run is authorized to publish draft PRs.
 
 ## Propose missing Team and Components
 
@@ -245,3 +245,17 @@ Use bugs whose answers were established independently (see
 calls as readily as wrong close recommendations. A good score on one run
 certifies nothing about accuracy in general, and never certifies posting or
 closing.
+
+## 7. Deliver the batch
+
+```bash
+export RHDH_JIRA_SITE=stage-redhat.atlassian.net
+python3 scripts/triage.py apply --run review --results results.json
+```
+
+`apply` adds the planned labels, regenerates the drafts so they state what was
+actually applied, posts each `comments/KEY.adf.json` through `acli`, and moves
+the issue to **In Review**. Receipts land in `01-triage/audit/delivery.json`;
+repeating the command updates the same comment instead of posting a duplicate.
+`--only` limits the batch, `--no-transition` skips the status move, and
+`--transition-status` names a different target.

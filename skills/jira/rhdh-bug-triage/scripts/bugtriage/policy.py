@@ -15,6 +15,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from .duplicates import DUPLICATE_CLOSE_THRESHOLD, DuplicateCandidate
 from .model import JIRA_KEY_RE, PRIORITY_LEVELS, Ticket, parse_datetime
+from .site import browse_url
 
 POLICY_VERSION = 5
 FIXED_CLOSE_THRESHOLD = 0.80
@@ -50,7 +51,7 @@ REPRO_RESULTS = {
     "persists",
     "resolved",
 }
-JIRA_BROWSE_URL = "https://redhat.atlassian.net/browse/"
+JIRA_BROWSE_URL = browse_url()
 # Repositories outside the RHDH organization are upstream projects RHDH is built
 # on top of. A fix there cannot be opened as a pull request by this workflow; it
 # is attached to the RHDHBUGS issue as a patch and picked up once upstream ships.
@@ -370,7 +371,7 @@ def _release_tuple(value: str):
 def _jira_ref(ref: str) -> str:
     if JIRA_KEY_RE.fullmatch(ref):
         return ref
-    if ref.startswith(JIRA_BROWSE_URL):
+    if ref.startswith(browse_url()):
         key = urlsplit(ref).path.rsplit("/", 1)[-1]
         return key if JIRA_KEY_RE.fullmatch(key) else ""
     return ""
@@ -396,7 +397,7 @@ def ref_link(ref: str, label: str = "") -> str:
     if not ref:
         return ""
     if JIRA_KEY_RE.fullmatch(ref):
-        return f"[{label or ref}]({JIRA_BROWSE_URL}{ref})"
+        return f"[{label or ref}]({browse_url()}{ref})"
     if ref.startswith("https://"):
         url = urlsplit(ref)
         tail = url.path.rstrip("/").rsplit("/", 1)[-1]
@@ -670,7 +671,7 @@ def investigation_errors(record: dict, evidence: List[Evidence], release: str) -
 
 
 def fix_plan_errors(fix_plan: Dict[str, Any], evidence: List[Evidence], verdict: str) -> List[str]:
-    """Require usable read-only remediation guidance for an investigated bug.
+    """Require usable remediation guidance for an investigated bug.
 
     A fix plan names where a correction would land and how; it is guidance for
     the human or the separately authorized fix workflow, never a change, a

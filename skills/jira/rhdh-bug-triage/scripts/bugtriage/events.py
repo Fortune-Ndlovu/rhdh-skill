@@ -14,6 +14,7 @@ from .policy import is_upstream_repository
 from .report import now_iso, write_json
 from .run import build_sample_manifest, parse_as_of
 from .selection import SelectionConfig
+from .site import browse_url
 
 
 def required(record, field):
@@ -454,7 +455,7 @@ def dispatch(event, key, dest, inputs):
     if comments:
         comment_lines.extend(["", "### Jira evidence", ""])
         for comment in comments:
-            url = f"https://redhat.atlassian.net/browse/{key}?focusedCommentId={comment['id']}"
+            url = f"{browse_url()}{key}?focusedCommentId={comment['id']}"
             comment_lines.append(
                 f"- [Comment {comment['id']}]({url}) ({comment['scope']}): {comment['observation']}"
             )

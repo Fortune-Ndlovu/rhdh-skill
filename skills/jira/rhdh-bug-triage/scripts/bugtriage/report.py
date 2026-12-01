@@ -268,7 +268,7 @@ def render_manifest(
 ) -> Dict[str, Any]:
     return {
         "schemaVersion": 3,
-        "dryRun": True,
+        "dryRun": False,
         "generatedAt": generated_at,
         "asOf": as_of.date().isoformat(),
         "currentRelease": current_release,
@@ -291,7 +291,7 @@ def render_manifest(
             "customerLinked": sum(bool(p.customer_signals) for p in packets),
         },
         "writes": [],
-        "writePolicy": "dry-run comment previews only; no Jira mutations, closures, PRs or backports",
+        "writePolicy": "apply posts the reviewed comment, labels and transition; no closures or PRs",
     }
 
 

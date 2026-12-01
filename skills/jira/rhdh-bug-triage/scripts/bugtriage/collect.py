@@ -77,7 +77,7 @@ def collect(config: CollectConfig) -> Dict[str, str]:
         {
             "schemaVersion": 1,
             "generatedAt": now_iso(),
-            "dryRun": True,
+            "dryRun": False,
             "forge": "gh" if config.use_gh else "cache-only",
             "backlog": config.backlog_path or config.input_path,
             "jiraSearch": config.jira_search,

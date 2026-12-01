@@ -1,4 +1,4 @@
-"""Orchestration for one dry-run triage pass.
+"""Orchestration for one triage pass.
 
 The pipeline is intentionally offline and deterministic: selection, retrieval,
 assessment loading, policy, verification, and rendering. The only optional

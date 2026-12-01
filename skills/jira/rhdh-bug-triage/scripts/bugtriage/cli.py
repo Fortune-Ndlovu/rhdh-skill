@@ -1,7 +1,7 @@
 """Command-line surface for the RHDH bug triage skill.
 
-Every command is read-only. ``run`` refuses to accept an apply flag because no
-write path exists; proposed actions are files under the output directory.
+``run`` and ``finish`` prepare the drafts. ``apply`` delivers them to the
+configured Jira site: labels, the ADF comment and the recorded transition.
 """
 
 from __future__ import annotations
@@ -21,6 +21,7 @@ from .brief import write_briefs
 from .collect import CollectConfig, collect
 from .comments import DEFAULT_COOLDOWN_DAYS
 from .cycle import adopted_review, resume
+from .deliver import DeliveryError, apply_run
 from .evaluate import write_evaluation
 from .events import command_event, command_trigger
 from .forge import ForgeAdapterError
@@ -324,7 +325,7 @@ def command_run(args: argparse.Namespace) -> int:
     counts = result.manifest["counts"]
     summary = {
         "ok": True,
-        "dryRun": True,
+        "dryRun": False,
         "output": str(result.output_dir),
         "packets": counts["packets"],
         "withEvidence": counts["withEvidence"],
@@ -531,7 +532,7 @@ def command_verify(args: argparse.Namespace) -> int:
     print(
         json.dumps(
             {
-                "dryRun": True,
+                "dryRun": False,
                 "keys": result["keys"],
                 "reads": len(result["reads"]),
                 "failedReads": sum(r["status"] == "failed" for r in result["reads"]),
@@ -552,12 +553,12 @@ def command_check(args: argparse.Namespace) -> int:
         "python": platform.python_version(),
         "acli": probe,
         "gh": {"installed": bool(gh_path), "path": gh_path or ""},
-        "dryRunOnly": True,
+        "writePath": "acli (labels, ADF comments, transitions)",
         "nextStep": (
             "Use --source export when acli is unreadable, or ask a human to run "
             "/setup-rhdh-skills jira."
             if not probe.get("readable")
-            else "Jira reads are available."
+            else "Jira reads and delivery are available."
         ),
     }
     if args.json:
@@ -569,15 +570,48 @@ def command_check(args: argparse.Namespace) -> int:
             f"{probe.get('detail', '')}".rstrip()
         )
         print(f"gh: installed={bool(gh_path)}")
-        print("Write path: none (dry run only)")
+        print("Write path: acli (labels, ADF comments, transitions)")
         print(report["nextStep"])
     return 0 if probe.get("readable") or args.allow_missing else 1
+
+
+def command_apply(args: argparse.Namespace) -> int:
+    """Deliver the finished drafts: labels, ADF comment, then the transition."""
+    from argparse import Namespace
+
+    from .finish import command_finish
+
+    run = Path(args.run).resolve()
+    results = Path(args.results).resolve() if args.results else run.parent / "results.json"
+    if not results.is_file():
+        raise ValueError(f"results file not found: {results}")
+
+    def _refresh() -> dict:
+        return command_finish(Namespace(input=str(results), out=str(run)))
+
+    refresh = None if args.no_refresh else _refresh
+    summary = apply_run(
+        run,
+        results,
+        only=args.only,
+        do_transition=not args.no_transition,
+        transition_status=args.transition_status,
+        refresh=refresh,
+    )
+    print(json.dumps(summary, indent=2))
+    return (
+        0
+        if not any(
+            case.get("commentError") or case.get("labelError") for case in summary["cases"].values()
+        )
+        else 1
+    )
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="triage",
-        description="Read-only priority-ordered RHDHBUGS triage: select, collect, assess, report.",
+        description="Priority-ordered RHDHBUGS triage: select, investigate, draft and deliver.",
     )
     parser.add_argument("--version", action="version", version="rhdh-bug-triage policy 5")
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -620,6 +654,25 @@ def build_parser() -> argparse.ArgumentParser:
     finish.add_argument("--input", required=True)
     finish.add_argument("--out", required=True)
     finish.set_defaults(func=command_finish)
+
+    apply_parser = subparsers.add_parser(
+        "apply", help="deliver finished drafts to Jira: labels, comment and transition"
+    )
+    apply_parser.add_argument("--run", required=True, help="finished review directory")
+    apply_parser.add_argument(
+        "--results", help="results file used by finish (default: <run>/../results.json)"
+    )
+    apply_parser.add_argument("--only", nargs="+", help="deliver only these issue keys")
+    apply_parser.add_argument(
+        "--no-transition", action="store_true", help="post comments without moving status"
+    )
+    apply_parser.add_argument("--transition-status", default="In Review")
+    apply_parser.add_argument(
+        "--no-refresh",
+        action="store_true",
+        help="post the current drafts without regenerating them after labels",
+    )
+    apply_parser.set_defaults(func=command_apply)
 
     event = subparsers.add_parser("event", help="consume one locally prepared, revisioned event")
     event.add_argument("--input", required=True)
@@ -850,6 +903,13 @@ def main(argv: Optional[List[str]] = None) -> int:
     args = parser.parse_args(argv)
     try:
         return args.func(args)
-    except (RunError, JiraAdapterError, ForgeAdapterError, ValueError, OSError) as error:
+    except (
+        RunError,
+        JiraAdapterError,
+        ForgeAdapterError,
+        DeliveryError,
+        ValueError,
+        OSError,
+    ) as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
