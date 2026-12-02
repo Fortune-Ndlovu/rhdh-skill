@@ -19,7 +19,7 @@ from .run import RunError, load_sample_manifest
 INVESTIGATOR_BRIEF = """\
 ## Your task (investigator)
 
-You own this one bug, read-only, end to end. Write what you find in
+You own this one bug, end to end. Write what you find in
 `assessments/{key}.json`:
 
 1. **What actually goes wrong** — trace how the reported steps reach the
