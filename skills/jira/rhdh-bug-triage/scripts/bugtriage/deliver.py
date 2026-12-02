@@ -155,15 +155,57 @@ def _marker_comment_id(key: str) -> str:
     return found
 
 
-def post_comment(key: str, adf_path: Path) -> str:
-    """Post the ADF document and return the created comment ID when available."""
-    body = adf_path.read_text()
-    document = json.loads(body)
+def _sanitize_adf(document):
+    """Drop local file links; Jira cannot resolve a relative review-bundle path."""
+
+    def walk(node):
+        if isinstance(node, dict):
+            marks = node.get("marks")
+            if isinstance(marks, list):
+                node["marks"] = [
+                    mark
+                    for mark in marks
+                    if not (
+                        isinstance(mark, dict)
+                        and mark.get("type") == "link"
+                        and not str((mark.get("attrs") or {}).get("href") or "").startswith(
+                            ("http://", "https://")
+                        )
+                    )
+                ]
+            for value in node.values():
+                walk(value)
+        elif isinstance(node, list):
+            for value in node:
+                walk(value)
+
+    walk(document)
+    return document
+
+
+def _adf_payload(adf_path: Path) -> bytes:
+    document = json.loads(Path(adf_path).read_text())
     if document.get("type") != "doc":
         raise DeliveryError(f"{adf_path} is not an ADF document")
-    output = _run_acli(
-        ["jira", "workitem", "comment", "create", "--key", key, "--body-file", str(adf_path), "--json"]
-    )
+    return json.dumps(_sanitize_adf(document)).encode()
+
+
+def _write_temp(payload: bytes) -> str:
+    with NamedTemporaryFile("wb", suffix=".adf.json", delete=False) as handle:
+        handle.write(payload)
+        return handle.name
+
+
+def post_comment(key: str, adf_path: Path) -> str:
+    """Post the ADF document and return the created comment ID when available."""
+    payload = _adf_payload(adf_path)
+    path = _write_temp(payload)
+    try:
+        output = _run_acli(
+            ["jira", "workitem", "comment", "create", "--key", key, "--body-file", path, "--json"]
+        )
+    finally:
+        os.unlink(path)
     comment_id = _comment_id(_json(output))
     comment_id = comment_id or _marker_comment_id(key)
     if not comment_id:
@@ -174,31 +216,30 @@ def post_comment(key: str, adf_path: Path) -> str:
 
 
 def update_comment(key: str, comment_id: str, adf_path: Path) -> None:
-    _run_acli(
-        [
-            "jira",
-            "workitem",
-            "comment",
-            "update",
-            "--key",
-            key,
-            "--id",
-            str(comment_id),
-            "--body-adf",
-            str(adf_path),
-            "--json",
-        ]
-    )
+    path = _write_temp(_adf_payload(adf_path))
+    try:
+        _run_acli(
+            [
+                "jira",
+                "workitem",
+                "comment",
+                "update",
+                "--key",
+                key,
+                "--id",
+                str(comment_id),
+                "--body-adf",
+                path,
+            ]
+        )
+    finally:
+        os.unlink(path)
 
 
 def transition(key: str, status: str) -> None:
     _run_acli(
         ["jira", "workitem", "transition", "--key", key, "--status", status, "--yes", "--json"]
     )
-
-
-def _digest(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def apply_run(
@@ -272,7 +313,7 @@ def apply_run(
             record["commentError"] = "missing ADF draft"
             summary["cases"][key]["commentError"] = record["commentError"]
             continue
-        digest = _digest(adf)
+        digest = hashlib.sha256(_adf_payload(adf)).hexdigest()
         try:
             if record.get("commentId") and record.get("adfSha256") == digest:
                 summary["cases"][key]["comment"] = "unchanged"
