@@ -14,6 +14,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
@@ -149,21 +150,9 @@ def _marker_comment_id(key: str) -> str:
         body = row.get("body") or ""
         if isinstance(body, dict):
             body = json.dumps(body)
-        if "rhdh-bug-triage:v1:" in str(body):
+        if re.search(r"(?:rhdh-bug-triage:v1:|v1:)[a-f0-9]{64}\b", str(body)):
             found = str(row.get("id") or "")
     return found
-
-
-def _latest_comment_id(key: str) -> str:
-    """Return the newest comment ID; acli does not echo it from create."""
-    document = _json(_run_acli(["jira", "workitem", "comment", "list", "--key", key, "--json"]))
-    rows = (document or {}).get("comments") if isinstance(document, dict) else document
-    if not isinstance(rows, list):
-        return ""
-    for row in reversed(rows):
-        if isinstance(row, dict) and row.get("id"):
-            return str(row["id"])
-    return ""
 
 
 def post_comment(key: str, adf_path: Path) -> str:
@@ -176,7 +165,12 @@ def post_comment(key: str, adf_path: Path) -> str:
         ["jira", "workitem", "comment", "create", "--key", key, "--body-file", str(adf_path), "--json"]
     )
     comment_id = _comment_id(_json(output))
-    return comment_id or _marker_comment_id(key) or _latest_comment_id(key)
+    comment_id = comment_id or _marker_comment_id(key)
+    if not comment_id:
+        raise DeliveryError(
+            f"the comment on {key} was not found after posting; check the issue before retrying"
+        )
+    return comment_id
 
 
 def update_comment(key: str, comment_id: str, adf_path: Path) -> None:
